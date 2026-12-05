@@ -36,7 +36,7 @@ networkd_interfaces:
     dns_server:
       - 9.9.9.9
       - "2a03:2260:3006::53"
-    nat4_bgp: True
+    nat4_bgp: False
     nat4: False
     nat6: False
     static_routes:
@@ -79,7 +79,7 @@ networkd_interfaces:
   - name: ens19
     # IPv4 only, no router advertisement on this link either
     no_radv_accept: True
-    nat4_bgp: True
+    nat4_bgp: False
     addresses:
       - 100.64.17.153/24
 
@@ -206,8 +206,11 @@ radv_announce_default: true
 yanic_central: "true"
 
 # parker uplink (playbooks/parker.yml): the address NAT64 masks translated
-# flows with - eth0's public IPv4, whose return path is already routed here
-parker_pool4: "5.145.135.153/32"
+# flows with. The FFRL address, so parker clients leave through FFRL like
+# every other client: `from` it looks up table 42, the backbone default, and
+# the backbones already route it back here. Nothing else may NAT to it
+# (nat4_bgp is off above): a second NAT would hand out the same ports.
+parker_pool4: "{{ public_ffrl_ipv4 }}"
 
 # This concentrator's end of the parker tunnels. The address sits in the id-0
 # /63 of the pool, the one slot the allocator never hands out, and the node
