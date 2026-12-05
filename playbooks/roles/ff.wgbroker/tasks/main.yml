@@ -143,38 +143,12 @@
 
 # The registry is a repository of its own, so the parker records never mix
 # with the batman peer keys in peers-wg. Local only unless a remote is set:
-# the broker then commits here and the concentrators read the same tree.
-- name: Create the parker registry directory
-  ansible.builtin.file:
-    path: "{{ wgbroker_parker_repo }}"
-    state: directory
-    owner: auto
-    group: auto
-    mode: "0750"
-  when: wgbroker_parker.get('enabled', false) | bool
-
-# git init has no module (the git module clones, it does not create), and a
-# local registry needs no clone.
-- name: Initialise the parker registry repository
-  become: true
-  become_user: auto
-  ansible.builtin.command:  # noqa: command-instead-of-module
-    cmd: git init --initial-branch=main .
-    chdir: "{{ wgbroker_parker_repo }}"
-    creates: "{{ wgbroker_parker_repo }}/.git"
-  when: wgbroker_parker.get('enabled', false) | bool
-
-- name: Set the parker registry commit identity
-  become: true
-  become_user: auto
-  community.general.git_config:
-    name: "{{ item.name }}"
-    value: "{{ item.value }}"
-    repo: "{{ wgbroker_parker_repo }}"
-    scope: local
-  loop:
-    - { name: user.name, value: "auto" }
-    - { name: user.email, value: "auto@{{ dns_searchdomains }}" }
+# the broker then pushes every allocation and the concentrators pull it.
+- name: Set up the parker registry
+  ansible.builtin.include_tasks: ../../../include/parker_registry.yml
+  vars:
+    parker_registry_path: "{{ wgbroker_parker_repo }}"
+    parker_registry_remote: "{{ wgbroker_parker_repo_remote }}"
   when: wgbroker_parker.get('enabled', false) | bool
 
 - name: Install parker garbage collector
