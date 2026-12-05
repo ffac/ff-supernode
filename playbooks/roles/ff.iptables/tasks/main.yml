@@ -20,3 +20,49 @@
     state: started
     enabled: true
     daemon_reload: true
+
+# The unit only ever adds rules, so a NAT switched off in host_vars would
+# stay in place until the next reboot. Take those out here; the rule specs
+# mirror the ones in iptables.service.j2.
+- name: Remove the FFRL SNAT from interfaces without nat4_bgp
+  ansible.builtin.iptables:
+    table: nat
+    chain: POSTROUTING
+    source: 10.0.0.0/8
+    out_interface: "{{ item.name }}"
+    jump: SNAT
+    to_source: "{{ public_ffrl_ipv4.split('/') | first }}"
+    state: absent
+  loop: "{{ networkd_interfaces | default([]) | rejectattr('nat4_bgp', 'defined') | list
+            + networkd_interfaces | default([]) | selectattr('nat4_bgp', 'defined')
+              | rejectattr('nat4_bgp') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: public_ffrl_ipv4 is defined
+
+- name: Remove the masquerade from interfaces without nat4
+  ansible.builtin.iptables:
+    table: nat
+    chain: POSTROUTING
+    out_interface: "{{ item.name }}"
+    jump: MASQUERADE
+    state: absent
+  loop: "{{ networkd_interfaces | default([]) | rejectattr('nat4', 'defined') | list
+            + networkd_interfaces | default([]) | selectattr('nat4', 'defined')
+              | rejectattr('nat4') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Remove the IPv6 masquerade from interfaces without nat6
+  ansible.builtin.iptables:
+    ip_version: ipv6
+    table: nat
+    chain: POSTROUTING
+    out_interface: "{{ item.name }}"
+    jump: MASQUERADE
+    state: absent
+  loop: "{{ networkd_interfaces | default([]) | rejectattr('nat6', 'defined') | list
+            + networkd_interfaces | default([]) | selectattr('nat6', 'defined')
+              | rejectattr('nat6') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
