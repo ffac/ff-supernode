@@ -59,6 +59,57 @@
           to that kernel protocol (see host_vars/sn03.yml).
         quiet: true
 
+    # Parker clients leave through FFRL like every other client: the address
+    # NAT64 masks them with has to live on this host, look up the backbone
+    # table, and belong to Jool alone - an iptables SNAT onto it would hand
+    # out the same ports.
+    - name: Assert that the NAT64 address is set up to leave through the backbone
+      vars:
+        pool4_ip: "{{ parker_pool4 | regex_replace('/.*$', '') }}"
+        interfaces: "{{ networkd_interfaces | default([]) }}"
+      ansible.builtin.assert:
+        that:
+          - pool4_ip in (interfaces | map(attribute='addresses', default=[]) | flatten
+            | map('regex_replace', '/.*$', '') | list)
+          - parker_route_table | default('main') | string == 'main' or
+            (interfaces | map(attribute='routing_policies', default=[]) | flatten
+            | selectattr('from', 'defined')
+            | selectattr('from', 'match', pool4_ip ~ '(/32)?$')
+            | map(attribute='table') | map('string')
+            | select('equalto', parker_route_table | string) | list | length > 0)
+          - pool4_ip != (public_ffrl_ipv4 | default('') | regex_replace('/.*$', '')) or
+            (interfaces | selectattr('nat4_bgp', 'defined') | selectattr('nat4_bgp') | list | length == 0)
+        fail_msg: >-
+          parker_pool4 ({{ parker_pool4 }}) needs to be an address in
+          networkd_interfaces with a `from` routing policy into table
+          {{ parker_route_table | default('main') }}, and no interface may set
+          nat4_bgp while it is the FFRL address.
+        quiet: true
+
+    - name: Read the route the NAT64 address takes
+      ansible.builtin.command:
+        cmd: ip -4 route get 192.0.2.1 from {{ parker_pool4 | regex_replace('/.*$', '') }}
+      register: pool4_route
+      changed_when: false
+      failed_when: false
+      # read-only, and the assert below needs it in --check too
+      check_mode: false
+
+    - name: Assert that this host routes the NAT64 address into the backbone table
+      # Same check, live: playbooks/supernode.yml (roles ff.networkd and
+      # ff.iptables) has to have run with the settings asserted above.
+      ansible.builtin.assert:
+        that:
+          - pool4_route.rc == 0
+          - parker_route_table | default('main') | string == 'main' or
+            ('table ' ~ parker_route_table | string) in pool4_route.stdout
+        fail_msg: >-
+          `ip -4 route get 192.0.2.1 from {{ parker_pool4 | regex_replace('/.*$', '') }}`
+          gave "{{ (pool4_route.stdout ~ pool4_route.stderr) | trim }}", not a
+          route in table {{ parker_route_table | default('main') }}. Run
+          playbooks/supernode.yml on this host first.
+        quiet: true
+
     - name: "Import pre_tasks: reboot-required.yml"
       ansible.builtin.import_tasks: "include/reboot-required.yml"
       tags: [always]
