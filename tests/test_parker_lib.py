@@ -236,6 +236,58 @@ def test_build_config_xlat_kill_switch():
     assert "xlat_range6" not in parker_lib.build_config(cfg, PUBKEY, 1, NONCE)
 
 
+# --- polld node list ----------------------------------------------------------
+
+
+def test_node_address_is_the_first_host():
+    assert parker_lib.node_address("2a03:2260:3006:8018::/64") == \
+        "2a03:2260:3006:8018::1"
+    # id 0 is the concentrator's own /63, ids start at 1
+    assert parker_lib.node_address("2a03:2260:3006:8000::/64") == \
+        "2a03:2260:3006:8000::1"
+
+
+def records_with_ids(*ids):
+    return {f"key{node_id}": {"pubkey": f"key{node_id}", "id": node_id}
+            for node_id in ids}
+
+
+def test_polld_nodes_lists_the_node_address_of_every_id():
+    data, skipped = parker_lib.polld_nodes(records_with_ids(12, 1), POOL)
+    assert data == {"nodes": [
+        {"id": 1, "address6": "2a03:2260:3006:8002::1"},
+        {"id": 12, "address6": "2a03:2260:3006:8018::1"},
+    ]}
+    assert skipped == []
+
+
+def test_polld_nodes_matches_the_address_the_broker_hands_out():
+    data, _ = parker_lib.polld_nodes(records_with_ids(5), POOL)
+    conf = parker_lib.build_config(pool_cfg(), PUBKEY, 5, NONCE)
+    assert data["nodes"][0]["address6"] == conf["address6"]
+
+
+def test_polld_nodes_skips_ids_outside_the_pool():
+    data, skipped = parker_lib.polld_nodes(records_with_ids(1, 2), SMALL_POOL)
+    assert [node["id"] for node in data["nodes"]] == [1]
+    assert skipped == [2]
+
+
+def test_polld_nodes_empty_registry():
+    assert parker_lib.polld_nodes({}, POOL) == ({"nodes": []}, [])
+
+
+def test_write_json_replaces_the_file(tmp_path):
+    import json
+
+    path = tmp_path / "nodes.json"
+    path.write_text("stale")
+    parker_lib.write_json(str(path), {"nodes": [{"address6": "2001:db8::1"}]})
+    assert json.loads(path.read_text()) == {"nodes": [{"address6": "2001:db8::1"}]}
+    assert oct(path.stat().st_mode & 0o777) == "0o644"
+    assert [p.name for p in tmp_path.iterdir()] == ["nodes.json"]
+
+
 # --- rate limiting -----------------------------------------------------------
 
 
