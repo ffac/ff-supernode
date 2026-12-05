@@ -1,0 +1,15 @@
+[Unit]
+Description=Poll respondd on parker nodes and forward the answers to yanic
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+# Needs no privileges: an ephemeral UDP socket, HTTP to the nodes, and its
+# mesh neighbour cache in /tmp, which is private to the unit.
+DynamicUser=yes
+ExecStart={{ polld_home }}/venv/bin/python -u {{ polld_home }}/src/polld.py {{ polld_config }}
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
