@@ -215,13 +215,16 @@ parker_pool4: "5.145.135.153/32"
 parker_address6: "2a03:2260:3006:8000::1/128"
 parker_privatekey: "{{ parker_sn03_privatekey }}"
 
+# The broker writes into the same registry this host's concentrator reads,
+# and publishes it for the other concentrators.
+wgbroker_parker_repo_remote: "{{ parker_registry_remote }}"
+
 # Parker config service. The broker itself comes from playbooks/broker.yml;
 # `monitor` keeps its instance for images that still have
 # wg-broker.freifunk-aachen.de baked in. usign_secret is the vaulted key
 # content the role writes to wgbroker_parker_secret_key.
 #
-# Everything a node is told is in this block; the registry it builds starts
-# local to this host.
+# Everything a node is told is in this block.
 wgbroker_parker:
   enabled: true
   usign_secret: "{{ parker_usign_secret }}"

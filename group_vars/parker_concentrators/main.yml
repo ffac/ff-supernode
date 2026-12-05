@@ -21,6 +21,13 @@ parker_prefix6: "{{ parker_pool6 }}"
 # can also see nodes that only ever reach this one concentrator.
 parker_gc_publish: true
 
+# The registry every concentrator applies, shared through git like peers-wg:
+# the broker pushes each allocation before it answers, the concentrators pull
+# every minute and push their handshake status back. auto's ssh key needs
+# write access to it on every host.
+parker_registry_remote: "{{ git_addr }}/parker-registry"
+parker_repo_remote: "{{ parker_registry_remote }}"
+
 # The monitor cannot poll a parker node itself: no batman interface to
 # multicast into, and it records this host as the node's address, so it never
 # asks the node either. polld on the concentrator polls the registry's nodes
