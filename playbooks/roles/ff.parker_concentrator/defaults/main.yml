@@ -26,3 +26,11 @@ parker_route_table: "main"
 # Publish handshake liveness into the registry so the broker-side garbage
 # collector can tell dead nodes from alive ones.
 parker_gc_publish: false
+
+# Write the registry's node addresses as polld's node list (role ff.polld).
+# The monitor cannot poll a parker node itself (no batman, and it records this
+# host as the node's address), so polld on this host asks over the tunnel.
+parker_polld_export: false
+# Outside /var/lib/parker, which only the broker's user may enter; polld runs
+# as a dynamic user and has to read the list.
+parker_polld_node_list: /var/lib/parker-polld/nodes.json

@@ -72,6 +72,9 @@
     - { role: ff.parker_concentrator, tags: parker, become: true }
     - { role: ff.dns64, tags: dns64, become: true }
     - { role: ff.jool, tags: jool, become: true }
+    # respondd for the parker nodes and the nodes meshing behind them, from the
+    # node list ff.parker_concentrator exports.
+    - { role: ff.polld, tags: polld, become: true }
   post_tasks:
     - name: "Import post_task etckeeper"
       ansible.builtin.import_tasks: "include/etckeeper_post.yml"

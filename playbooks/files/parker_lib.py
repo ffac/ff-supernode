@@ -1,8 +1,8 @@
 """Shared helpers for the parker config service.
 
 Used by the ff.wgbroker broker (the /config endpoint and its garbage
-collector) and by the ff.parker_concentrator reconciler. Kept in
-playbooks/files/ so all three install the same copy.
+collector) and by the ff.parker_concentrator reconciler and polld node
+export. Kept in playbooks/files/ so they all install the same copy.
 
 The module is stdlib-only and free of Ansible templating so it can be
 unit-tested as-is (tests/test_parker_lib.py). Every operation that runs a
@@ -30,6 +30,7 @@ the commits are the local audit log and nothing leaves the host.
 """
 
 import fcntl
+import json
 import os
 import re
 import subprocess
@@ -234,7 +235,7 @@ def build_config(pool_cfg, pubkey, node_id, nonce, now=None):
     per-link computation.
     """
     range6, xlat_range6 = id_to_prefixes(pool_cfg["prefix6"], node_id)
-    address6 = str(ip_network(range6)[1])
+    address6 = node_address(range6)
 
     conf = {
         "nonce": nonce,
@@ -260,6 +261,50 @@ def build_config(pool_cfg, pubkey, node_id, nonce, now=None):
     if pool_cfg.get("xlat", True):
         conf["xlat_range6"] = xlat_range6
     return conf
+
+
+# ---------------------------------------------------------------------------
+# polld node list
+
+
+def node_address(range6):
+    """The node's own address inside its delegated /64 - always ::1."""
+    return str(ip_network(range6)[1])
+
+
+def polld_nodes(records, prefix6):
+    """polld's jsonfile node list for the registry, plus the ids left out.
+
+    polld unicast-polls every ``address6`` in ``nodes`` and finds the nodes
+    meshing behind them through the uplink node's status page. An id that
+    does not fit into the pool has no address to poll; it is reported
+    instead of failing the whole list.
+    """
+    nodes = []
+    skipped = []
+    for record in sorted(records.values(), key=lambda rec: rec["id"]):
+        try:
+            range6, _xlat = id_to_prefixes(prefix6, record["id"])
+        except PoolExhausted:
+            skipped.append(record["id"])
+            continue
+        nodes.append({"id": record["id"], "address6": node_address(range6)})
+    return {"nodes": nodes}, skipped
+
+
+def write_json(path, data):
+    """Replace path with data as JSON, so a reader never sees half a file."""
+    directory = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=1, sort_keys=True)
+            handle.write("\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 # ---------------------------------------------------------------------------

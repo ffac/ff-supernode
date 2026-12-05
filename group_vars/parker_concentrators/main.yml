@@ -21,6 +21,17 @@ parker_prefix6: "{{ parker_pool6 }}"
 # can also see nodes that only ever reach this one concentrator.
 parker_gc_publish: true
 
+# The monitor cannot poll a parker node itself: no batman interface to
+# multicast into, and it records this host as the node's address, so it never
+# asks the node either. polld on the concentrator polls the registry's nodes
+# over the tunnel, finds the nodes meshing behind them, and forwards every
+# answer unchanged to the monitor's central yanic listener (its own respondd
+# connection does exactly the same for the bat nodes).
+parker_polld_export: true
+polld_node_list: "{{ parker_polld_node_list }}"
+polld_yanic_host: "monitor.{{ dns_searchdomains }}"
+polld_yanic_port: 11001
+
 # DNS64 must answer only clients whose IPv4 transits our NAT64: synthesised
 # AAAA for native-IPv4 clients breaks Happy Eyeballs, and an open resolver on
 # a supernode uplink is worse.

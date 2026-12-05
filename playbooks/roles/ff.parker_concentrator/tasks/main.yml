@@ -102,3 +102,45 @@
     # Cron would mail whatever the script prints; the journal is where we look
     # for what a pass did.
     job: /usr/local/sbin/autoupdate_parker.py 2>&1 | logger -t autoupdate_parker
+
+- name: Ensure the polld node list directory
+  ansible.builtin.file:
+    path: "{{ parker_polld_node_list | dirname }}"
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: Install the polld node list exporter
+  ansible.builtin.template:
+    src: polld_nodes.py.j2
+    dest: /usr/local/sbin/polld_nodes.py
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: Install crontab for the polld node list exporter
+  ansible.builtin.cron:
+    name: "export parker nodes for polld"
+    user: root
+    minute: "*/1"
+    job: /usr/local/sbin/polld_nodes.py 2>&1 | logger -t polld_nodes
+  when: parker_polld_export | bool
+
+- name: Remove the exporter crontab when exporting is off
+  ansible.builtin.cron:
+    name: "export parker nodes for polld"
+    user: root
+    state: absent
+  when: not (parker_polld_export | bool)
+
+- name: Remove the respondd push crontab polld replaces
+  ansible.builtin.cron:
+    name: "push parker node data to the monitor"
+    user: root
+    state: absent
+
+- name: Remove the respondd push script polld replaces
+  ansible.builtin.file:
+    path: /usr/local/sbin/respondd_parker.py
+    state: absent

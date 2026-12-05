@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+"""Write polld's node list from the parker registry.
+
+polld polls every node listed here over its tunnel, finds the nodes meshing
+behind it through the node's status page, and forwards the answers to the
+monitor's yanic. The monitor cannot ask a parker node itself: there is no bat
+interface to multicast into.
+
+Runs from cron every minute, so a node polls from its first minute on.
+"""
+
+import sys
+
+sys.path.insert(0, "/usr/local/lib/parker")
+
+import parker_lib  # noqa: E402
+
+REPO = {{ parker_repo | tojson }}
+PREFIX6 = "{{ parker_prefix6 }}"
+NODE_LIST = {{ parker_polld_node_list | tojson }}
+
+
+def main():
+    try:
+        records = parker_lib.load_records(REPO)
+    except parker_lib.RecordConflict as exc:
+        # Same stance as the reconciler: report a broken registry and keep the
+        # last good list instead of guessing around it.
+        print(f"polld-nodes: refusing to read {REPO}: {exc}")
+        return 1
+
+    data, skipped = parker_lib.polld_nodes(records, PREFIX6)
+    for node_id in skipped:
+        print(f"polld-nodes: id {node_id} outside {PREFIX6}, skipping")
+    parker_lib.write_json(NODE_LIST, data)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
