@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+yanic:
+  host: {{ polld_yanic_host | to_json }}
+  port: {{ polld_yanic_port | int }}
+
+respondd_topics: {{ polld_respondd_topics | to_json }}
+
+node_list:
+  jsonfile:
+    path: {{ polld_node_list | to_json }}

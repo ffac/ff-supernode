@@ -1,0 +1,6 @@
+---
+- name: Restart polld
+  ansible.builtin.systemd:
+    name: polld
+    state: restarted
+    daemon_reload: true

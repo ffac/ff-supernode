@@ -51,7 +51,7 @@ networkd_interfaces:
         table: 42
       - from: "2a03:2260:3006:300::/56"
         table: 42
-      - from: "185.66.193.45/32"
+      - from: "{{ public_ffrl_ipv4 }}"
         table: 42
       - from: "10.0.0.0/11"
         table: 42

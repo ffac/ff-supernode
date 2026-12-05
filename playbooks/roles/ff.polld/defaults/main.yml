@@ -1,0 +1,45 @@
+---
+# polld unicast-polls respondd on nodes that the multicast of a bat
+# interface cannot reach - parker uplink nodes from a node list, and the
+# nodes meshing behind them, which it finds over the uplink node's status
+# page - and forwards every answer unchanged to a yanic listener.
+polld_repo: https://github.com/freifunkMUC/polld.git
+polld_version: 6d83c099da5d91a078267cac3781936887e571bb
+
+polld_home: /opt/polld
+polld_config: /etc/polld.yaml
+
+# polld imports aioetcd3 and aioinflux even when neither is configured, and
+# aioetcd3 only works with this old protobuf, so the whole set is pinned.
+polld_pip_packages:
+  - aioetcd3==1.13
+  - aiogrpc==1.8
+  - aiohappyeyeballs==2.7.1
+  - aiohttp==3.14.5
+  - aioinflux==0.9.0
+  - aiosignal==1.4.0
+  - attrs==26.1.0
+  - ciso8601==2.4.1
+  - frozenlist==1.8.0
+  - grpcio==1.86.0
+  - idna==3.21
+  - multidict==7.2.1
+  - propcache==0.5.4
+  - protobuf==3.19.6
+  - PyYAML==6.0.4
+  - typing_extensions==4.16.0
+  - yarl==1.25.1
+
+# yanic listener the answers go to (a send_no_request interface).
+polld_yanic_host: ""
+polld_yanic_port: 11001
+
+polld_respondd_topics:
+  - nodeinfo
+  - statistics
+  - neighbours
+  - wireguard
+
+# JSON file with {"nodes": [{"address6": ...}]}, written by whoever owns the
+# node list; polld rereads it on every poll.
+polld_node_list: ""

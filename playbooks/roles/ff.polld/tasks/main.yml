@@ -1,0 +1,62 @@
+---
+- name: Assert polld variables
+  ansible.builtin.assert:
+    that:
+      - polld_yanic_host | length > 0
+      - polld_node_list | length > 0
+      # polld.py nests double quotes inside an f-string
+      - ansible_facts.python.version.major == 3
+      - ansible_facts.python.version.minor >= 12
+    fail_msg: >-
+      polld needs polld_yanic_host, polld_node_list and Python 3.12 or newer
+      (found {{ ansible_facts.python.version.major }}.{{ ansible_facts.python.version.minor }})
+    quiet: true
+
+- name: Install git and python3-venv
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+    name:
+      - git
+      - python3-venv
+
+- name: Check out polld
+  ansible.builtin.git:
+    repo: "{{ polld_repo }}"
+    dest: "{{ polld_home }}/src"
+    version: "{{ polld_version }}"
+  notify: Restart polld
+
+- name: Write the pinned polld requirements
+  ansible.builtin.template:
+    src: requirements.txt.j2
+    dest: "{{ polld_home }}/requirements.txt"
+    mode: "0644"
+
+- name: Install polld's dependencies into its venv
+  ansible.builtin.pip:
+    requirements: "{{ polld_home }}/requirements.txt"
+    virtualenv: "{{ polld_home }}/venv"
+    virtualenv_command: python3 -m venv
+  notify: Restart polld
+
+- name: Configure polld
+  ansible.builtin.template:
+    src: polld.yaml.j2
+    dest: "{{ polld_config }}"
+    mode: "0644"
+  notify: Restart polld
+
+- name: Install the polld unit
+  ansible.builtin.template:
+    src: polld.service.j2
+    dest: /etc/systemd/system/polld.service
+    mode: "0644"
+  notify: Restart polld
+
+- name: Enable and start polld
+  ansible.builtin.systemd:
+    name: polld
+    enabled: true
+    state: started
+    daemon_reload: true

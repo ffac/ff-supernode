@@ -1,0 +1,112 @@
+---
+# The parker registry checkout, shared by ff.wgbroker (writes records) and
+# ff.parker_concentrator (reads them, writes its handshake status). Both may
+# run on the same host and point at the same directory, so either one can set
+# it up and the other finds it ready.
+#
+# Expects parker_registry_path and parker_registry_remote; an empty remote
+# keeps the registry local to this host.
+#
+# An existing checkout is never updated from here: the git module would
+# reset local commits that are not on the remote yet, and on the broker host
+# those are allocated ids. The cron jobs pull; this file only clones, inits
+# and wires up origin.
+
+- name: Create the parker registry directory
+  ansible.builtin.file:
+    path: "{{ parker_registry_path }}"
+    state: directory
+    owner: "{{ parker_registry_owner | default('auto') }}"
+    group: "{{ parker_registry_owner | default('auto') }}"
+    mode: "0750"
+
+- name: Check for an existing parker registry checkout
+  ansible.builtin.stat:
+    path: "{{ parker_registry_path }}/.git"
+  register: parker_registry_git
+
+- name: Clone the parker registry
+  become: true
+  become_user: "{{ parker_registry_owner | default('auto') }}"
+  ansible.builtin.git:
+    repo: "{{ parker_registry_remote }}"
+    dest: "{{ parker_registry_path }}"
+    version: main
+    accept_hostkey: true
+  when:
+    - not parker_registry_git.stat.exists
+    - parker_registry_remote | length > 0
+
+# git init, remote and push have no module (the git module clones and
+# updates, which is exactly what an existing checkout must not get).
+- name: Initialise a local parker registry
+  become: true
+  become_user: "{{ parker_registry_owner | default('auto') }}"
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: git init --initial-branch=main .
+    chdir: "{{ parker_registry_path }}"
+    creates: "{{ parker_registry_path }}/.git"
+  when: parker_registry_remote | length == 0
+
+- name: Set the parker registry commit identity
+  become: true
+  become_user: "{{ parker_registry_owner | default('auto') }}"
+  community.general.git_config:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    repo: "{{ parker_registry_path }}"
+    scope: local
+  loop:
+    - { name: user.name, value: "auto" }
+    - { name: user.email, value: "auto@{{ dns_searchdomains }}" }
+
+- name: Read the parker registry origin
+  become: true
+  become_user: "{{ parker_registry_owner | default('auto') }}"
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: git remote get-url origin
+    chdir: "{{ parker_registry_path }}"
+  register: parker_registry_origin
+  changed_when: false
+  failed_when: false
+  when: parker_registry_remote | length > 0
+
+- name: Point the parker registry at its remote
+  become: true
+  become_user: "{{ parker_registry_owner | default('auto') }}"
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: >-
+      git remote {{ 'set-url' if parker_registry_origin.rc == 0 else 'add' }}
+      origin {{ parker_registry_remote }}
+    chdir: "{{ parker_registry_path }}"
+  changed_when: true
+  when:
+    - parker_registry_remote | length > 0
+    - parker_registry_origin.stdout | default('') != parker_registry_remote
+
+- name: Check whether main tracks the remote
+  become: true
+  become_user: "{{ parker_registry_owner | default('auto') }}"
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: git rev-parse --abbrev-ref main@{upstream}
+    chdir: "{{ parker_registry_path }}"
+  register: parker_registry_upstream
+  changed_when: false
+  failed_when: false
+  when: parker_registry_remote | length > 0
+
+# A registry that started out local (the broker host) publishes its history
+# once. Against a remote with history of its own this fails instead of
+# merging two allocators' ids - that needs a person.
+- name: Publish a local parker registry to its remote
+  become: true
+  become_user: "{{ parker_registry_owner | default('auto') }}"
+  ansible.builtin.command:  # noqa: command-instead-of-module
+    cmd: git push --set-upstream origin main
+    chdir: "{{ parker_registry_path }}"
+  environment:
+    GIT_SSH_COMMAND: "ssh -o StrictHostKeyChecking=accept-new"
+  changed_when: true
+  when:
+    - parker_registry_remote | length > 0
+    - parker_registry_upstream.rc != 0
